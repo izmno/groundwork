@@ -154,20 +154,20 @@ func TestAppSurfaceCount(t *testing.T) {
 	got := appSurface(t)
 
 	// Top-level identifiers are exported funcs, types, consts, and vars.
-	// The removed alias was one type and the removed service option was one
-	// function, so app has 32 of them, 7 types, and 15 functions.
-	if got.topLevel() != 32 {
-		t.Errorf("top-level identifiers = %d, want 32", got.topLevel())
+	// The closer adapters were three functions, and SimpleService is one
+	// type, so app has 30 of them, 8 types, and 12 functions.
+	if got.topLevel() != 30 {
+		t.Errorf("top-level identifiers = %d, want 30", got.topLevel())
 	}
 	want := surface{
 		funcs: []string{
-			"Fail", "FromCloseFunc", "FromCloser", "FromContextCloser", "Go",
-			"Logger", "Main", "New", "RunFunc", "WithDrainDelay", "WithLogger",
-			"WithSignals", "WithStartTimeout", "WithStopTimeout",
+			"Fail", "Go", "Logger", "Main", "New", "RunFunc", "WithDrainDelay",
+			"WithLogger", "WithSignals", "WithStartTimeout", "WithStopTimeout",
 			"WithoutSignals",
 		},
 		types: []string{
-			"App", "Hook", "Option", "PanicError", "Service", "State", "StopTimeouter",
+			"App", "Hook", "Option", "PanicError", "Service", "SimpleService",
+			"State", "StopTimeouter",
 		},
 		consts: []string{
 			"StateCreated", "StateDraining", "StateRunning", "StateStarting",
@@ -178,13 +178,15 @@ func TestAppSurfaceCount(t *testing.T) {
 		},
 		methods: []string{
 			"App.Add", "App.AfterStart", "App.AfterStop", "App.BeforeStart",
-			"App.BeforeStop", "App.Run", "App.State", "PanicError.Error", "State.String",
+			"App.BeforeStop", "App.Run", "App.State", "PanicError.Error",
+			"SimpleService.Start", "SimpleService.Stop", "State.String",
 		},
 		ifaceMethods: []string{
 			"Service.Start", "Service.Stop", "StopTimeouter.StopTimeout",
 		},
 		fields: []string{
 			"PanicError.Service", "PanicError.Stack", "PanicError.Value",
+			"SimpleService.Name", "SimpleService.StartFunc", "SimpleService.StopFunc",
 		},
 	}
 	if diff := got.diff(want); diff != "" {
