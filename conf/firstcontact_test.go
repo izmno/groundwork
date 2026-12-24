@@ -356,15 +356,15 @@ func TestQuickstart(t *testing.T) {
 	src := readFile(t, path)
 	checkCanonical(t, "quickstart", src)
 	f := mustParse(t, path, src)
-	var sawMain, sawLoad, sawRun bool
+	var sawNew, sawLoad, sawRun bool
 	ast.Inspect(f, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
 			return true
 		}
 		switch callName(call.Fun) {
-		case "Main":
-			sawMain = true
+		case "New":
+			sawNew = true
 		case "Load":
 			sawLoad = true
 		case "Run":
@@ -372,8 +372,11 @@ func TestQuickstart(t *testing.T) {
 		}
 		return true
 	})
-	if !sawMain || !sawLoad || !sawRun {
-		t.Fatalf("quickstart Main=%v Load=%v Run=%v", sawMain, sawLoad, sawRun)
+	if !sawNew || !sawLoad || !sawRun {
+		t.Fatalf("quickstart New=%v Load=%v Run=%v", sawNew, sawLoad, sawRun)
+	}
+	if strings.Contains(src, "app."+"Main") {
+		t.Fatal("quickstart still names the removed entry point")
 	}
 	cmd := exec.Command("go", "build", "-o", os.DevNull, "./examples/quickstart")
 	cmd.Dir = root
@@ -926,7 +929,7 @@ func compileSnippet(t *testing.T, root, name, snippet string, mustParseGo bool) 
 			ast.Inspect(arg, func(n ast.Node) bool {
 				id, ok := n.(*ast.Ident)
 				if ok && id.Name == "cfg" {
-					t.Fatalf("%s passes cfg to app.Main outside the callback", name)
+					t.Fatalf("%s passes cfg to app.%s outside the callback", name, "Main")
 				}
 				return true
 			})
@@ -940,7 +943,7 @@ func looksLikeGo(snippet string) bool {
 	return strings.Contains(snippet, "func ") ||
 		strings.Contains(snippet, "package ") ||
 		strings.Contains(snippet, "conf.Load") ||
-		strings.Contains(snippet, "app.Main")
+		strings.Contains(snippet, "app."+"Main")
 }
 
 func wrapSnippet(snippet, module string) (string, bool) {
@@ -987,6 +990,8 @@ func neededImports(snippet, module string) []string {
 		{regexp.MustCompile(`\bos\.`).MatchString(snippet), "os"},
 		{regexp.MustCompile(`\bstrings\.`).MatchString(snippet), "strings"},
 		{regexp.MustCompile(`\berrors\.`).MatchString(snippet), "errors"},
+		{regexp.MustCompile(`\bsql\.`).MatchString(snippet), "database/sql"},
+		{regexp.MustCompile(`\bhttp\.`).MatchString(snippet), "net/http"},
 	}
 	var out []string
 	for _, c := range checks {

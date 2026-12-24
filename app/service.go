@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"reflect"
 	"time"
 )
@@ -59,11 +58,6 @@ type StopTimeouter interface {
 	StopTimeout() time.Duration
 }
 
-// StopTimouter is an alias for StopTimeouter.
-//
-// Deprecated: Use StopTimeouter instead.
-type StopTimouter = StopTimeouter
-
 // PanicError is returned when a service, hook, or background goroutine panics.
 // Stack is the goroutine stack captured at the panic.
 type PanicError struct {
@@ -101,20 +95,6 @@ func RunFunc(name string, fn func(context.Context) error) Service {
 		name = "runner"
 	}
 	return &runner{name: name, fn: fn}
-}
-
-// FromCloser adapts an already-open io.Closer.
-// Start checks that c is non-nil. Stop calls Close with no context.
-//
-// FromCloser always calls Close() error. A close that should see the stop
-// deadline is [FromContextCloser], including a Shutdown(context.Context) error
-// or Close(context.Context) error method. A Close that returns nothing is
-// [FromCloseFunc].
-func FromCloser(name string, c io.Closer) Service {
-	if name == "" {
-		name = serviceName(c)
-	}
-	return &closerService{name: name, c: c}
 }
 
 type runner struct {
@@ -190,29 +170,22 @@ func (r *runner) finishAfterDeadline(ctx context.Context, grace time.Duration) e
 	return fmt.Errorf("%w: %w", ErrStopAbandoned, ctx.Err())
 }
 
-type closerService struct {
-	name string
-	c    io.Closer
-}
-
-func (c *closerService) Name() string { return c.name }
-
-func (c *closerService) Start(context.Context) error {
-	if c.c == nil {
-		return errors.New("nil closer")
-	}
-	return nil
-}
-
-func (c *closerService) Stop(context.Context) error {
-	if c.c == nil {
-		return errors.New("nil closer")
-	}
-	return c.c.Close()
-}
-
 func serviceName(svc any) string {
 	if svc == nil {
+		return "service"
+	}
+	// SimpleService publishes its name as a field. A Name method cannot sit
+	// beside that field, and the type name must not leak into logs or errors.
+	switch s := svc.(type) {
+	case SimpleService:
+		if s.Name != "" {
+			return s.Name
+		}
+		return "service"
+	case *SimpleService:
+		if s != nil && s.Name != "" {
+			return s.Name
+		}
 		return "service"
 	}
 	if n, ok := svc.(interface{ Name() string }); ok {

@@ -8,15 +8,21 @@ The groundwork for Go services: struct-driven environment configuration and a gr
 
 ```go
 func main() {
-	app.Main(func(ctx context.Context, a *app.App) error {
-		cfg, err := conf.Load[Config](conf.Prefix("orders"))
-		if err != nil {
-			return err
-		}
-		// use cfg
-		slog.Info("orders", "port", cfg.Port)
-		return a.Run(ctx)
-	})
+	if err := run(); err != nil {
+		slog.Error("exiting", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := conf.Load[Config](conf.Prefix("orders"))
+	if err != nil {
+		return err
+	}
+	// use cfg
+	slog.Info("orders", "port", cfg.Port)
+	a := app.New()
+	return a.Run(context.Background())
 }
 
 type Config struct {
@@ -100,23 +106,37 @@ Add `Validate() error` on a configured type. `Load` calls it after values are de
 
 `Strict` reports variables under the prefix that match no field, which catches typos. With no prefix, use it together with `FromMap`. The process environment contains many unrelated names.
 
+The `env` tag is a closed list: an absent tag, `env:"NAME"`, `env:"/NAME"`, `env:"-"`, and `env:",inline"`. The name before the comma in `env:",inline"` may be blank. Any other env value, including an empty one, is a tag problem.
+
 ## app
 
-A `Service` starts and, later, stops. `Start` returns when the service is ready; its work continues on its own goroutines. `Stop` returns when it has drained. `RunFunc` adapts a function that blocks until its context is canceled. `FromCloser` adapts an `io.Closer` and calls `Close() error` with no context. `FromContextCloser` passes the stop context, so the close can return when that deadline passes. `FromCloseFunc` adapts a `Close` that returns nothing. A `Shutdown(context.Context) error` or `Close(context.Context) error` method is passed to `FromContextCloser`.
+A `Service` starts and, later, stops. `Start` returns when the service is ready; its work continues on its own goroutines. `Stop` returns when it has drained. `RunFunc` adapts a function that blocks until its context is canceled. `SimpleService` builds a service from inline functions, so a small service does not need its own type. `StartFunc` is called by `Start` and `StopFunc` by `Stop`. A nil function does nothing and returns nil, and the zero value is a valid service that does nothing. `Name` is used in log lines and in start and stop errors. An empty name is reported as `service`.
 
-A connection whose `Close` returns nothing, and a producer that flushes until the stop deadline:
+`StartFunc` receives the context passed to `Start`. With a start timeout, that context has the deadline and is canceled when `Start` returns, so it can be used to become ready (for example to connect) and not for work that continues afterwards. `StopFunc` receives this service's stop context and deadline, which is not the context passed to `Start`. A method such as `Shutdown(context.Context) error` can be passed as `StopFunc`. `StopFunc` should return when that context is canceled. A call that is still running after the deadline and the extra wait is abandoned, and shutdown continues.
+
+Opening a client when the service starts, and closing it when the service stops:
 
 ```go
-func register(a *app.App, conn interface{ Close() }, acks <-chan struct{}) {
-	a.Add(app.FromCloseFunc("broker", conn.Close))
-	a.Add(app.FromContextCloser("producer", func(ctx context.Context) error {
-		select {
-		case <-acks:
-			return nil
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}))
+func register(a *app.App, cfg dbConfig, srv *http.Server) {
+	var db *sql.DB
+	a.Add(app.SimpleService{
+		Name: "db",
+		StartFunc: func(ctx context.Context) (err error) {
+			if db, err = sql.Open("pgx", cfg.DB.URL); err != nil {
+				return err
+			}
+			return db.PingContext(ctx)
+		},
+		StopFunc: func(context.Context) error { return db.Close() },
+	})
+
+	a.Add(app.SimpleService{Name: "http", StopFunc: srv.Shutdown})
+}
+
+type dbConfig struct {
+	DB struct {
+		URL string
+	}
 }
 ```
 
@@ -142,7 +162,7 @@ func run(ctx context.Context) error {
 }
 ```
 
-An integration package returns an `app.Option` and registers its service inside it, so `main` can enable it in one argument to `app.Main` or `app.New`.
+An integration package returns an `app.Option` and registers its service inside it, so `main` can enable it in one argument to `app.New`.
 
 ## Layout
 

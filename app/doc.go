@@ -10,6 +10,10 @@
 // Startup is simpler: the first Start error stops the sequence, and
 // everything that already started is stopped.
 //
+// A failed Start or Stop comes back as a [ServiceError]. Its text is
+// "<phase> <service>: <cause>", and the cause is still visible to errors.Is
+// and errors.As. Hook errors and errors passed to Fail are left as they are.
+//
 // Run blocks until the context is canceled, a signal arrives, or a service
 // fails. A signal or a canceled context during startup cancels the blocked
 // call and stops services that already started. The failure may be a Runner
@@ -22,20 +26,30 @@
 // not cancel a RunFunc worker. A Start that returns nil after that deadline
 // is stopped.
 //
+// SimpleService builds a service from StartFunc and StopFunc. The zero value
+// does nothing. A nil StartFunc or StopFunc is a no-op and returns nil. An
+// empty Name is reported as "service".
+//
 // Packages that integrate a component should return an Option. The option
-// adds services and hooks, so main passes that option to Main or New. Define
-// the option in the integration package. This module's example is the
-// newcomer path plus a local Option:
+// adds services and hooks. Load configuration first, then pass options that
+// use it to New. Run returns to the caller, which chooses the log line and
+// the exit code:
 //
 //	func main() {
-//		app.Main(func(ctx context.Context, a *app.App) error {
-//			cfg, err := conf.Load[Config](conf.Prefix("orders"))
-//			if err != nil {
-//				return err
-//			}
-//			slog.Info("orders", "port", cfg.Port)
-//			return a.Run(ctx)
-//		}, worker())
+//		if err := run(); err != nil {
+//			slog.Error("exiting", "err", err)
+//			os.Exit(1)
+//		}
+//	}
+//	// run loads configuration, then builds the app.
+//	func run() error {
+//		cfg, err := conf.Load[Config](conf.Prefix("orders"))
+//		if err != nil {
+//			return err
+//		}
+//		slog.Info("orders", "port", cfg.Port)
+//		a := app.New(worker())
+//		return a.Run(context.Background())
 //	}
 //	// worker is a local Option.
 //	func worker() app.Option {

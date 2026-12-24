@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"os"
 	"time"
 
 	"github.com/Izmno/groundwork/app"
@@ -21,16 +22,22 @@ type Config struct {
 }
 
 func main() {
-	app.Main(func(ctx context.Context, a *app.App) error {
-		cfg, err := conf.Load[Config](conf.Prefix("orders"))
-		if err != nil {
-			return err
-		}
-		a.Add(app.RunFunc("orders", func(ctx context.Context) error {
-			slog.Info("orders", "port", cfg.Port, "level", cfg.LogLevel, "timeout", cfg.Timeout)
-			<-ctx.Done()
-			return nil
-		}))
-		return a.Run(ctx)
-	})
+	if err := run(); err != nil {
+		slog.Error("exiting", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := conf.Load[Config](conf.Prefix("orders"))
+	if err != nil {
+		return err
+	}
+	a := app.New()
+	a.Add(app.RunFunc("worker", func(ctx context.Context) error {
+		slog.Info("worker running", "port", cfg.Port, "level", cfg.LogLevel, "timeout", cfg.Timeout)
+		<-ctx.Done()
+		return nil
+	}))
+	return a.Run(context.Background())
 }
