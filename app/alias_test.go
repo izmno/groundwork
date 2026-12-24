@@ -155,13 +155,14 @@ func TestAppSurfaceCount(t *testing.T) {
 
 	// Top-level identifiers are exported funcs, types, consts, and vars.
 	// The closer adapters were three functions, and SimpleService is one
-	// type, so app has 30 of them, 8 types, and 12 functions.
-	if got.topLevel() != 30 {
-		t.Errorf("top-level identifiers = %d, want 30", got.topLevel())
+	// type. Removing the process entry point leaves 29 identifiers, 8 types,
+	// and 11 functions.
+	if got.topLevel() != 29 {
+		t.Errorf("top-level identifiers = %d, want 29", got.topLevel())
 	}
 	want := surface{
 		funcs: []string{
-			"Fail", "Go", "Logger", "Main", "New", "RunFunc", "WithDrainDelay",
+			"Fail", "Go", "Logger", "New", "RunFunc", "WithDrainDelay",
 			"WithLogger", "WithSignals", "WithStartTimeout", "WithStopTimeout",
 			"WithoutSignals",
 		},
