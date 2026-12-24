@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -93,9 +92,7 @@ func TestOptionAddNilFailsBeforeStart(t *testing.T) {
 func TestRemovedOptionIsUndeclared(t *testing.T) {
 	t.Parallel()
 	name := removedOptionName()
-	cmd := goCommand(t, "doc", modulePath(t)+"/app."+name)
-	cmd.Dir = moduleDir(t)
-	out, err := cmd.CombinedOutput()
+	out, err := goDoc(t, modulePath(t)+"/app."+name)
 	if err == nil {
 		t.Fatalf("go doc %s succeeded:\n%s", name, out)
 	}
@@ -103,7 +100,10 @@ func TestRemovedOptionIsUndeclared(t *testing.T) {
 
 func TestOptionDocDescribesEnableAdd(t *testing.T) {
 	t.Parallel()
-	doc := goDoc(t, modulePath(t)+"/app.Option")
+	doc, err := goDoc(t, modulePath(t)+"/app.Option")
+	if err != nil {
+		t.Fatalf("go doc Option: %v\n%s", err, doc)
+	}
 	if !strings.Contains(doc, "Enable") || !strings.Contains(doc, "calls Add") {
 		t.Fatalf("Option doc does not describe Enable calling Add:\n%s", doc)
 	}
@@ -111,7 +111,10 @@ func TestOptionDocDescribesEnableAdd(t *testing.T) {
 
 func TestAddDocDescribesOptionRegistrationOrder(t *testing.T) {
 	t.Parallel()
-	doc := goDoc(t, modulePath(t)+"/app.App.Add")
+	doc, err := goDoc(t, modulePath(t)+"/app.App.Add")
+	if err != nil {
+		t.Fatalf("go doc App.Add: %v\n%s", err, doc)
+	}
 	if !strings.Contains(doc, "come before any service added later") {
 		t.Fatalf("Add doc does not describe option order:\n%s", doc)
 	}
@@ -120,42 +123,28 @@ func TestAddDocDescribesOptionRegistrationOrder(t *testing.T) {
 func TestRemovedOptionFailsToCompile(t *testing.T) {
 	t.Parallel()
 	name := removedOptionName()
-	mod := modulePath(t)
-	dir := t.TempDir()
-	gomod := "module example.com/regcheck\n\ngo 1.26\n\nrequire " + mod + " v0.0.0\n\nreplace " + mod + " => " + moduleDir(t) + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(gomod), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	src := strings.Join([]string{
-		"package main",
-		"",
-		"import (",
-		"\t\"context\"",
-		"",
-		"\t\"" + mod + "/app\"",
-		")",
-		"",
-		"type svc struct{}",
-		"",
-		"func (svc) Start(context.Context) error { return nil }",
-		"func (svc) Stop(context.Context) error  { return nil }",
-		"",
-		"func main() {",
-		"\t_ = app." + name + "(svc{})",
-		"}",
-		"",
-	}, "\n")
-	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	src := `package main
 
-	cmd := goCommand(t, "build", "-o", filepath.Join(dir, "out"), ".")
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
+import (
+	"context"
+
+	"MOD/app"
+)
+
+type svc struct{}
+
+func (svc) Start(context.Context) error { return nil }
+func (svc) Stop(context.Context) error  { return nil }
+
+func main() {
+	_ = app.` + name + `(svc{})
+}
+`
+	out, err := buildSnippet(t, src)
 	if err == nil {
 		t.Fatalf("program calling %s compiled", name)
 	}
-	if !strings.Contains(string(out), "undefined") || !strings.Contains(string(out), name) {
+	if !strings.Contains(out, "undefined") || !strings.Contains(out, name) {
 		t.Fatalf("build error %v\n%s", err, out)
 	}
 }
@@ -163,7 +152,7 @@ func TestRemovedOptionFailsToCompile(t *testing.T) {
 func TestNoRemovedOptionMentions(t *testing.T) {
 	t.Parallel()
 	needle := []byte(removedOptionName())
-	root := moduleDir(t)
+	root := moduleRoot(t)
 	var hits []string
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -212,54 +201,4 @@ func runUntilStopped(t *testing.T, a *App) {
 	if err := <-errc; err != nil {
 		t.Fatal(err)
 	}
-}
-
-func goCommand(t *testing.T, args ...string) *exec.Cmd {
-	t.Helper()
-	bin, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(bin, args...)
-	env := os.Environ()
-	kept := make([]string, 0, len(env))
-	for _, e := range env {
-		if strings.HasPrefix(e, "GOFLAGS=") {
-			continue
-		}
-		kept = append(kept, e)
-	}
-	cmd.Env = kept
-	return cmd
-}
-
-func modulePath(t *testing.T) string {
-	t.Helper()
-	return strings.TrimSpace(goList(t, "{{.Path}}"))
-}
-
-func moduleDir(t *testing.T) string {
-	t.Helper()
-	return strings.TrimSpace(goList(t, "{{.Dir}}"))
-}
-
-func goList(t *testing.T, format string) string {
-	t.Helper()
-	cmd := goCommand(t, "list", "-m", "-f", format)
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("go list -m: %v", err)
-	}
-	return string(out)
-}
-
-func goDoc(t *testing.T, symbol string) string {
-	t.Helper()
-	cmd := goCommand(t, "doc", symbol)
-	cmd.Dir = moduleDir(t)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("go doc %s: %v\n%s", symbol, err, out)
-	}
-	return string(out)
 }

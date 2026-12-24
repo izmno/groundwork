@@ -154,16 +154,16 @@ func TestAppSurfaceCount(t *testing.T) {
 	got := appSurface(t)
 
 	// Top-level identifiers are exported funcs, types, consts, and vars.
-	// The removed alias was one type, so app has 33 of them and 7 types.
-	// Functions, constants, and variables are the ones from before that removal.
-	if got.topLevel() != 33 {
-		t.Errorf("top-level identifiers = %d, want 33", got.topLevel())
+	// The removed alias was one type and the removed service option was one
+	// function, so app has 32 of them, 7 types, and 15 functions.
+	if got.topLevel() != 32 {
+		t.Errorf("top-level identifiers = %d, want 32", got.topLevel())
 	}
 	want := surface{
 		funcs: []string{
 			"Fail", "FromCloseFunc", "FromCloser", "FromContextCloser", "Go",
 			"Logger", "Main", "New", "RunFunc", "WithDrainDelay", "WithLogger",
-			"WithService", "WithSignals", "WithStartTimeout", "WithStopTimeout",
+			"WithSignals", "WithStartTimeout", "WithStopTimeout",
 			"WithoutSignals",
 		},
 		types: []string{
