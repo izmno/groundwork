@@ -28,7 +28,7 @@ func runHooks(ctx context.Context, hooks []Hook, timeout time.Duration, keepGoin
 		logger.Error("hook failed", "err", err)
 		errs = append(errs, err)
 	}
-	return errors.Join(errs...)
+	return joinAll(errs...)
 }
 
 func hookContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
@@ -59,7 +59,7 @@ func startOne(ctx context.Context, svc Service, timeout, stopTimeout time.Durati
 	// Start is still in flight. Run returns the timeout now; if that call
 	// later succeeds, Stop is the only thing that will release what it opened.
 	go stopIfLateStartSucceeds(ctx, svc, stopTimeout, logger, errc)
-	return fmt.Errorf("start %s: %w", name, err)
+	return serviceErr(PhaseStart, name, err)
 }
 
 // takeStart reports Start's result when it is ready before ctx ends.
@@ -101,14 +101,8 @@ func wrapStart(name string, logger *slog.Logger, err error) error {
 		return nil
 	}
 	logPanic(logger, err)
-	return fmt.Errorf("start %s: %w", name, err)
+	return serviceErr(PhaseStart, name, err)
 }
-
-// ErrStopAbandoned is returned when a service is still running after its stop
-// deadline and the extra wait that follows. Run has continued with the next
-// service. The error also wraps the deadline's context error, so
-// errors.Is(err, context.DeadlineExceeded) still holds when a timeout was set.
-var ErrStopAbandoned = errors.New("still running after stop grace")
 
 // stopGraceKey carries the extra wait that follows a stop deadline.
 // RunFunc reads it so its function is bounded by the same duration stopOne
@@ -165,7 +159,7 @@ func finishStop(name string, logger *slog.Logger, err error) error {
 		return nil
 	}
 	logPanic(logger, err)
-	return fmt.Errorf("stop %s: %w", name, err)
+	return serviceErr(PhaseStop, name, err)
 }
 
 // waitStopGrace holds off the next service until Stop returns or the extra
@@ -177,16 +171,25 @@ func waitStopGrace(name string, timeout time.Duration, timeoutErr error, errc <-
 	if !finished {
 		logger.Error("stop abandoned; still running after grace",
 			"service", name, "grace", timeout.String())
-		return fmt.Errorf("stop %s: %w: %w", name, ErrStopAbandoned, timeoutErr)
+		return serviceErr(PhaseStop, name, abandonErr(timeoutErr))
 	}
 	return lateStopResult(name, timeoutErr, err, logger)
+}
+
+// abandonErr reports that Stop was still running after the extra wait.
+// timeoutErr is the deadline already observed, when there was one.
+func abandonErr(timeoutErr error) error {
+	if timeoutErr == nil {
+		return ErrStopAbandoned
+	}
+	return fmt.Errorf("%w: %w", ErrStopAbandoned, timeoutErr)
 }
 
 func lateStopResult(name string, timeoutErr, stopErr error, logger *slog.Logger) error {
 	if errors.Is(stopErr, ErrStopAbandoned) {
 		logger.Error("stop abandoned; still running after grace",
 			"service", name, "err", stopErr)
-		return fmt.Errorf("stop %s: %w", name, stopErr)
+		return serviceErr(PhaseStop, name, stopErr)
 	}
 	logPanic(logger, stopErr)
 	if stopErr != nil {
@@ -197,9 +200,9 @@ func lateStopResult(name string, timeoutErr, stopErr error, logger *slog.Logger)
 	// A result that is only the deadline does not add a second copy of it.
 	// Any other error from Stop is kept alongside the timeout.
 	if stopErr == nil || errors.Is(timeoutErr, stopErr) {
-		return fmt.Errorf("stop %s: %w", name, timeoutErr)
+		return serviceErr(PhaseStop, name, timeoutErr)
 	}
-	return fmt.Errorf("stop %s: %w: %w", name, timeoutErr, stopErr)
+	return serviceErr(PhaseStop, name, fmt.Errorf("%w: %w", timeoutErr, stopErr))
 }
 
 // stopGraceOf is the extra wait after ctx's deadline.
@@ -481,7 +484,10 @@ func (w *shutdownWatch) abortError() error {
 	if sig := w.signal(); sig != nil {
 		return fmt.Errorf("%w: signal %s", ErrStartupAborted, sig)
 	}
-	return fmt.Errorf("%w: context canceled", ErrStartupAborted)
+	if err := w.ctx.Err(); err != nil {
+		return fmt.Errorf("%w: %w", ErrStartupAborted, err)
+	}
+	return ErrStartupAborted
 }
 
 // interruptible runs fn with a child of parent.
@@ -555,33 +561,4 @@ func reversed[T any](in []T) []T {
 	out := slices.Clone(in)
 	slices.Reverse(out)
 	return out
-}
-
-// Main is the body of main. It builds an App with opts, calls fn, and exits
-// the process. A nil error exits 0. Any error is logged and exits 1.
-// fn should register services and call Run.
-func Main(fn func(context.Context, *App) error, opts ...Option) {
-	os.Exit(exitCode(fn, opts...))
-}
-
-func exitCode(fn func(context.Context, *App) error, opts ...Option) int {
-	if fn == nil {
-		slog.Error("nil function passed to app.Main")
-		return 1
-	}
-	a := New(opts...)
-	if err := fn(context.Background(), a); err != nil {
-		a.loggerOrDefault().Error("exiting", "err", err)
-		return 1
-	}
-	return 0
-}
-
-func (a *App) loggerOrDefault() *slog.Logger {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.logger == nil {
-		return slog.Default()
-	}
-	return a.logger
 }
