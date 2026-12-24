@@ -79,7 +79,7 @@ func TestQuickstartConfigErrorExits(t *testing.T) {
 	t.Parallel()
 	bin := buildQuickstart(t)
 	cmd := exec.Command(bin)
-	cmd.Env = childEnv("APP_TOKEN_FILE=/nonexistent")
+	cmd.Env = childEnv()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -87,8 +87,8 @@ func TestQuickstartConfigErrorExits(t *testing.T) {
 	if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 {
 		t.Fatalf("exit err = %v, code = %v\nstderr:\n%s", err, processExit(cmd), stderr.String())
 	}
-	if !lineContains(stderr.String(), "exiting", "APP_TOKEN_FILE") {
-		t.Fatalf("stderr missing exiting log with APP_TOKEN_FILE:\n%s", stderr.String())
+	if !lineContains(stderr.String(), "exiting", "ORDERS_DB_URL") {
+		t.Fatalf("stderr missing exiting log with ORDERS_DB_URL:\n%s", stderr.String())
 	}
 }
 
@@ -96,7 +96,7 @@ func TestQuickstartSignalExitsZero(t *testing.T) {
 	t.Parallel()
 	bin := buildQuickstart(t)
 	cmd := exec.Command(bin)
-	cmd.Env = childEnv()
+	cmd.Env = childEnv("ORDERS_DB_URL=postgres://db/orders")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	logs := newLogBuf("worker running")
 	cmd.Stdout = logs

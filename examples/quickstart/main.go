@@ -1,6 +1,5 @@
-// Command quickstart is the shape of a service main function.
-// Configuration is a struct. The process is a handful of services that stop
-// in reverse order when the process is signaled.
+// Command quickstart is a service main: load one struct, then run until the
+// process is signaled.
 package main
 
 import (
@@ -13,11 +12,13 @@ import (
 	"github.com/Izmno/groundwork/conf"
 )
 
-type config struct {
-	HTTP struct {
-		Addr string `default:":8080" desc:"Listen address"`
+type Config struct {
+	Port     int           `default:"8080"`
+	LogLevel slog.Level    `default:"info"`
+	Timeout  time.Duration `default:"5s"`
+	DB       struct {
+		URL string `conf:"required,secret"`
 	}
-	Token string `conf:"secret" desc:"API token"`
 }
 
 func main() {
@@ -28,13 +29,13 @@ func main() {
 }
 
 func run() error {
-	cfg, err := conf.Load[config](conf.Prefix("APP"))
+	cfg, err := conf.Load[Config](conf.Prefix("orders"))
 	if err != nil {
 		return err
 	}
-	a := app.New(app.WithStopTimeout(15 * time.Second))
+	a := app.New()
 	a.Add(app.RunFunc("worker", func(ctx context.Context) error {
-		slog.Info("worker running", "addr", cfg.HTTP.Addr, "token_set", cfg.Token != "")
+		slog.Info("worker running", "port", cfg.Port, "level", cfg.LogLevel, "timeout", cfg.Timeout)
 		<-ctx.Done()
 		return nil
 	}))

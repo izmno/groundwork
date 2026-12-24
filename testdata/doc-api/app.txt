@@ -1,0 +1,24 @@
+var ErrNilContext = errors.New("nil context") ...
+func Fail(ctx context.Context, err error)
+func Go(ctx context.Context, fn func() error)
+func Logger(ctx context.Context) *slog.Logger
+type App struct{ ... }
+    func New(opts ...Option) *App
+type Hook func(context.Context) error
+type Option func(*App)
+    func WithDrainDelay(d time.Duration) Option
+    func WithLogger(logger *slog.Logger) Option
+    func WithSignals(sigs ...os.Signal) Option
+    func WithStartTimeout(d time.Duration) Option
+    func WithStopTimeout(d time.Duration) Option
+    func WithoutSignals() Option
+type PanicError struct{ ... }
+type Phase string
+    const PhaseStart Phase = "start" ...
+type Service interface{ ... }
+    func RunFunc(name string, fn func(context.Context) error) Service
+type ServiceError struct{ ... }
+type SimpleService struct{ ... }
+type State int32
+    const StateCreated State = iota ...
+type StopTimeouter interface{ ... }

@@ -41,13 +41,32 @@
 //			os.Exit(1)
 //		}
 //	}
-//
+//	// run loads configuration, then builds the app.
 //	func run() error {
-//		cfg, err := conf.Load[Config]()
+//		cfg, err := conf.Load[Config](conf.Prefix("orders"))
 //		if err != nil {
 //			return err
 //		}
-//		a := app.New(postgres.Enable(cfg), httpserver.Enable(cfg))
+//		slog.Info("orders", "port", cfg.Port)
+//		a := app.New(worker())
 //		return a.Run(context.Background())
+//	}
+//	// worker is a local Option.
+//	func worker() app.Option {
+//		return func(a *app.App) {
+//			a.Add(app.RunFunc("worker", func(ctx context.Context) error {
+//				<-ctx.Done()
+//				return nil
+//			}))
+//		}
+//	}
+//	// Config is the service configuration.
+//	type Config struct {
+//		Port     int           `default:"8080"`
+//		LogLevel slog.Level    `default:"info"`
+//		Timeout  time.Duration `default:"5s"`
+//		DB       struct {
+//			URL string `conf:"required,secret"`
+//		}
 //	}
 package app
