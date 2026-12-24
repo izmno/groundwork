@@ -22,6 +22,10 @@
 // not cancel a RunFunc worker. A Start that returns nil after that deadline
 // is stopped.
 //
+// SimpleService builds a service from StartFunc and StopFunc. The zero value
+// does nothing. A nil StartFunc or StopFunc is a no-op and returns nil. An
+// empty Name is reported as "service".
+//
 // Packages that integrate a component should return an Option. The option
 // adds services and hooks. Load configuration first, then pass options that
 // use it to New. Run returns to the caller, which chooses the log line and
