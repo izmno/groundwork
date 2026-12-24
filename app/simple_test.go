@@ -29,7 +29,9 @@ func TestSimpleServiceZeroValueIsNoop(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := New(WithoutSignals(), WithLogger(quiet()), WithService(s)).Run(ctx)
+	a := New(WithoutSignals(), WithLogger(quiet()))
+	a.Add(s)
+	err := a.Run(ctx)
 	if err != nil {
 		t.Fatalf("Run error %v", err)
 	}
@@ -46,7 +48,9 @@ func TestSimpleServiceNilFuncsAreNoops(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := New(WithoutSignals(), WithLogger(quiet()), WithService(s)).Run(ctx)
+	a := New(WithoutSignals(), WithLogger(quiet()))
+	a.Add(s)
+	err := a.Run(ctx)
 	if err != nil {
 		t.Fatalf("Run error %v", err)
 	}
@@ -127,7 +131,9 @@ func TestSimpleServiceStartFuncErrorSkipsStop(t *testing.T) {
 			return nil
 		},
 	}
-	err := New(WithoutSignals(), WithLogger(quiet()), WithService(s)).Run(context.Background())
+	a := New(WithoutSignals(), WithLogger(quiet()))
+	a.Add(s)
+	err := a.Run(context.Background())
 	if !errors.Is(err, want) {
 		t.Fatalf("Run error %v, want the StartFunc error", err)
 	}
@@ -294,9 +300,11 @@ func TestSimpleServiceStopFuncError(t *testing.T) {
 
 func TestSimpleServiceEmptyNameIsService(t *testing.T) {
 	t.Parallel()
-	err := New(WithoutSignals(), WithLogger(quiet()), WithService(SimpleService{
+	a := New(WithoutSignals(), WithLogger(quiet()))
+	a.Add(SimpleService{
 		StartFunc: func(context.Context) error { return errors.New("boom") },
-	})).Run(context.Background())
+	})
+	err := a.Run(context.Background())
 	if err == nil {
 		t.Fatal("expected start error")
 	}
@@ -311,9 +319,9 @@ func TestSimpleServiceEmptyNameIsService(t *testing.T) {
 	logs := &memLog{}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err = New(WithoutSignals(), WithLogger(slog.New(logs)), WithService(SimpleService{
-		Name: "db",
-	})).Run(ctx)
+	a = New(WithoutSignals(), WithLogger(slog.New(logs)))
+	a.Add(SimpleService{Name: "db"})
+	err = a.Run(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
