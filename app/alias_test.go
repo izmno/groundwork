@@ -154,11 +154,10 @@ func TestAppSurfaceCount(t *testing.T) {
 	got := appSurface(t)
 
 	// Top-level identifiers are exported funcs, types, consts, and vars.
-	// The closer adapters were three functions, and SimpleService is one
-	// type. Removing the process entry point leaves 29 identifiers, 8 types,
-	// and 11 functions.
-	if got.topLevel() != 29 {
-		t.Errorf("top-level identifiers = %d, want 29", got.topLevel())
+	// ServiceError and Phase add two types and two phase constants, for 33
+	// identifiers, 10 types, and 11 functions.
+	if got.topLevel() != 33 {
+		t.Errorf("top-level identifiers = %d, want 33", got.topLevel())
 	}
 	want := surface{
 		funcs: []string{
@@ -167,10 +166,11 @@ func TestAppSurfaceCount(t *testing.T) {
 			"WithoutSignals",
 		},
 		types: []string{
-			"App", "Hook", "Option", "PanicError", "Service", "SimpleService",
-			"State", "StopTimeouter",
+			"App", "Hook", "Option", "PanicError", "Phase", "Service",
+			"ServiceError", "SimpleService", "State", "StopTimeouter",
 		},
 		consts: []string{
+			"PhaseStart", "PhaseStop",
 			"StateCreated", "StateDraining", "StateRunning", "StateStarting",
 			"StateStopped", "StateStopping",
 		},
@@ -180,6 +180,7 @@ func TestAppSurfaceCount(t *testing.T) {
 		methods: []string{
 			"App.Add", "App.AfterStart", "App.AfterStop", "App.BeforeStart",
 			"App.BeforeStop", "App.Run", "App.State", "PanicError.Error",
+			"ServiceError.Error", "ServiceError.LogValue", "ServiceError.Unwrap",
 			"SimpleService.Start", "SimpleService.Stop", "State.String",
 		},
 		ifaceMethods: []string{
@@ -187,6 +188,7 @@ func TestAppSurfaceCount(t *testing.T) {
 		},
 		fields: []string{
 			"PanicError.Service", "PanicError.Stack", "PanicError.Value",
+			"ServiceError.Err", "ServiceError.Phase", "ServiceError.Service",
 			"SimpleService.Name", "SimpleService.StartFunc", "SimpleService.StopFunc",
 		},
 	}
