@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"os"
 	"slices"
@@ -381,7 +380,7 @@ func (h *holder) Start(ctx context.Context) error {
 
 func (h *holder) Stop(context.Context) error { return nil }
 
-func TestNamesCloserAndRunFunc(t *testing.T) {
+func TestServiceName(t *testing.T) {
 	t.Parallel()
 	if serviceName(&holder{}) != "holder" {
 		t.Fatalf("name %s", serviceName(&holder{}))
@@ -389,18 +388,17 @@ func TestNamesCloserAndRunFunc(t *testing.T) {
 	if serviceName(named("api")) != "api" {
 		t.Fatal(serviceName(named("api")))
 	}
-	c := &memClose{}
-	a := New(WithoutSignals(), WithLogger(quiet()), WithService(FromCloser("db", c)))
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := a.Run(ctx); err != nil {
-		t.Fatal(err)
+	if got := serviceName(SimpleService{}); got != "service" {
+		t.Fatalf("empty name %q", got)
 	}
-	if !c.closed {
-		t.Fatal("closer was not closed")
+	if got := serviceName(SimpleService{Name: "db"}); got != "db" {
+		t.Fatalf("name %q", got)
 	}
-	if err := New(WithoutSignals(), WithService(FromCloser("x", nil))).Run(context.Background()); err == nil {
-		t.Fatal("nil closer should fail start")
+	if got := serviceName(&SimpleService{Name: "db"}); got != "db" {
+		t.Fatalf("pointer name %q", got)
+	}
+	if got := serviceName((*SimpleService)(nil)); got != "service" {
+		t.Fatalf("nil pointer name %q", got)
 	}
 }
 
@@ -409,15 +407,6 @@ type named string
 func (n named) Name() string              { return string(n) }
 func (named) Start(context.Context) error { return nil }
 func (named) Stop(context.Context) error  { return nil }
-
-type memClose struct{ closed bool }
-
-func (m *memClose) Close() error {
-	m.closed = true
-	return nil
-}
-
-var _ io.Closer = (*memClose)(nil)
 
 func TestStartTimeout(t *testing.T) {
 	t.Parallel()
@@ -535,21 +524,6 @@ func TestOSSignal(t *testing.T) {
 	}
 	if a.State() != StateStopped {
 		t.Fatalf("state %s", a.State())
-	}
-}
-
-func TestExitCode(t *testing.T) {
-	t.Parallel()
-	if code := exitCode(nil); code != 1 {
-		t.Fatalf("nil fn code %d", code)
-	}
-	code := exitCode(func(context.Context, *App) error { return errors.New("x") }, WithLogger(quiet()))
-	if code != 1 {
-		t.Fatalf("code %d", code)
-	}
-	code = exitCode(func(context.Context, *App) error { return nil }, WithLogger(quiet()))
-	if code != 0 {
-		t.Fatalf("code %d", code)
 	}
 }
 
