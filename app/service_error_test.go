@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
@@ -26,7 +25,7 @@ func TestGoDoc_ErrorAPI(t *testing.T) {
 		t.Fatalf("phases %q %q", PhaseStart, PhaseStop)
 	}
 
-	svc := goDoc(t, "ServiceError")
+	svc := errorDoc(t, "ServiceError")
 	for _, want := range []string{
 		"Service", "Phase", "Err", "Error", "Unwrap", "LogValue",
 		`"<phase> <service>: <cause>"`,
@@ -43,13 +42,13 @@ func TestGoDoc_ErrorAPI(t *testing.T) {
 		"ErrStopAbandoned":  `errors.New("stop abandoned")`,
 	}
 	for symbol, want := range sentinels {
-		doc := goDoc(t, symbol)
+		doc := errorDoc(t, symbol)
 		if !strings.Contains(doc, want) {
 			t.Fatalf("%s doc missing %q\n%s", symbol, want, doc)
 		}
 	}
 
-	abandoned := goDoc(t, "ErrStopAbandoned")
+	abandoned := errorDoc(t, "ErrStopAbandoned")
 	if !strings.Contains(abandoned, "extra wait") || !strings.Contains(abandoned, "WithStopTimeout") {
 		t.Fatalf("ErrStopAbandoned doc:\n%s", abandoned)
 	}
@@ -57,7 +56,7 @@ func TestGoDoc_ErrorAPI(t *testing.T) {
 		t.Fatalf("ErrStopAbandoned doc mentions grace:\n%s", abandoned)
 	}
 
-	panicDoc := goDoc(t, "PanicError")
+	panicDoc := errorDoc(t, "PanicError")
 	for _, want := range []string{"Service", "Value", "Stack", "Error"} {
 		if !strings.Contains(panicDoc, want) {
 			t.Fatalf("PanicError doc missing %q\n%s", want, panicDoc)
@@ -65,23 +64,16 @@ func TestGoDoc_ErrorAPI(t *testing.T) {
 	}
 }
 
-func goDoc(t *testing.T, symbol string) string {
+func errorDoc(t *testing.T, symbol string) string {
 	t.Helper()
-	mod := exec.Command("go", "list", "-m")
-	modOut, err := mod.Output()
+	out, err := goDoc(t, modulePath(t)+"/app."+symbol)
 	if err != nil {
-		t.Fatalf("go list -m: %v", err)
+		t.Fatalf("go doc %s: %v\n%s", symbol, err, out)
 	}
-	pkg := strings.TrimSpace(string(modOut)) + "/app." + symbol
-	cmd := exec.Command("go", "doc", pkg)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("go doc %s: %v\n%s", pkg, err, out)
+	if out == "" {
+		t.Fatalf("go doc %s produced no output", symbol)
 	}
-	if len(out) == 0 {
-		t.Fatalf("go doc %s produced no output", pkg)
-	}
-	return string(out)
+	return out
 }
 
 func TestSentinelErrorText(t *testing.T) {
