@@ -19,7 +19,7 @@ func removedName() string { return "Main" }
 func TestNewAndRunSignatures(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
-	mod := modulePath(t, root)
+	mod := modulePath(t)
 
 	newDoc, err := goOutput(t, root, "doc", mod+"/app.New")
 	if err != nil {
@@ -50,7 +50,7 @@ func TestNewAndRunSignatures(t *testing.T) {
 func TestRemovedEntryPointDoesNotCompile(t *testing.T) {
 	t.Parallel()
 	root := moduleRoot(t)
-	mod := modulePath(t, root)
+	mod := modulePath(t)
 	dir := t.TempDir()
 	name := removedName()
 
@@ -128,16 +128,12 @@ func TestExportedFunctions(t *testing.T) {
 	got := shortFuncs(out)
 	want := []string{
 		"func Fail(ctx context.Context, err error)",
-		"func FromCloseFunc(name string, fn func()) Service",
-		"func FromCloser(name string, c io.Closer) Service",
-		"func FromContextCloser(name string, fn func(context.Context) error) Service",
 		"func Go(ctx context.Context, fn func() error)",
 		"func Logger(ctx context.Context) *slog.Logger",
 		"func New(opts ...Option) *App",
 		"func RunFunc(name string, fn func(context.Context) error) Service",
 		"func WithDrainDelay(d time.Duration) Option",
 		"func WithLogger(logger *slog.Logger) Option",
-		"func WithService(svc Service) Option",
 		"func WithSignals(sigs ...os.Signal) Option",
 		"func WithStartTimeout(d time.Duration) Option",
 		"func WithStopTimeout(d time.Duration) Option",
@@ -158,33 +154,6 @@ func shortFuncs(doc string) []string {
 		}
 	}
 	return funcs
-}
-
-func moduleRoot(t *testing.T) string {
-	t.Helper()
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatal("go.mod not found")
-		}
-		dir = parent
-	}
-}
-
-func modulePath(t *testing.T, root string) string {
-	t.Helper()
-	out, err := goOutput(t, root, "list", "-m")
-	if err != nil {
-		t.Fatalf("go list -m: %v\n%s", err, out)
-	}
-	return strings.TrimSpace(out)
 }
 
 func goOutput(t *testing.T, dir string, args ...string) (string, error) {
